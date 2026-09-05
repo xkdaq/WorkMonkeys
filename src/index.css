@@ -1,0 +1,83 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --surface-2: #f1f2f7;
+  --border: #e2e4ee;
+  --fg: #1a1c25;
+  --muted: #64687d;
+  --brand: #5b4ef0;
+  --brand-fg: #ffffff;
+  --ok: #17864f;
+  --warn: #a86a00;
+  --err: #cf2b3f;
+}
+
+.dark {
+  --bg: #0e0f14;
+  --surface: #161822;
+  --surface-2: #1d2030;
+  --border: #2a2e40;
+  --fg: #e7e9f2;
+  --muted: #949ab4;
+  --brand: #8b7dff;
+  --brand-fg: #12121a;
+  --ok: #45d18a;
+  --warn: #e8b04b;
+  --err: #ff6b7d;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-fg: var(--brand-fg);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-err: var(--err);
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+textarea,
+input,
+select {
+  font-family: inherit;
+}
