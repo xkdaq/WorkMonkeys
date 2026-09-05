@@ -31,18 +31,6 @@ export function base64Decode(text: string): string {
   return new TextDecoder('utf-8', { fatal: false }).decode(bytesFromBase64(text))
 }
 
-export function hexFromBytes(bytes: Uint8Array, sep = ''): string {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(sep)
-}
-
-export function bytesFromHex(hex: string): Uint8Array {
-  const clean = hex.replace(/0x/gi, '').replace(/[^0-9a-f]/gi, '')
-  if (clean.length % 2 !== 0) throw new Error('十六进制长度必须是偶数')
-  const out = new Uint8Array(clean.length / 2)
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16)
-  return out
-}
-
 export function humanSize(n: number): string {
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`

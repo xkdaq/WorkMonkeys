@@ -41,8 +41,9 @@ export default function Home() {
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-black md:text-3xl">开发者工具箱</h1>
           <p className="max-w-2xl text-sm text-muted">
-            平时开发要用的小工具都收在这里：JSON、编解码、加解密、时间戳、正则、Diff、二维码。
-            全部在浏览器本地运行，不联网、不上传，粘敏感数据也放心。
+            平时开发要用的小工具都收在这里：配置生成、打点映射、JSON 格式化、Base64、加解密、颜色转换。
+            计算都在浏览器本地完成，输入内容不上传，粘敏感数据也放心。唯一的例外是「配置生成器」
+            需要查 DNS，只会把域名发给公共 DNS 服务。
           </p>
         </div>
         <div className="relative max-w-md">
@@ -50,7 +51,7 @@ export default function Home() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索工具，比如 base64、时间戳、aes…"
+            placeholder="搜索工具，比如 base64、配置、aes…"
             className="h-11 w-full rounded-xl border border-line bg-surface pr-3 pl-9 text-sm outline-none focus:border-brand/70"
           />
         </div>

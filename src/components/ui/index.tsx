@@ -1,6 +1,13 @@
-import { useCallback, useState } from 'react'
-import type { ReactNode, TextareaHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, ButtonHTMLAttributes } from 'react'
-import { Check, Copy, Download, Trash } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import type {
+  ReactNode,
+  Ref,
+  TextareaHTMLAttributes,
+  InputHTMLAttributes,
+  SelectHTMLAttributes,
+  ButtonHTMLAttributes,
+} from 'react'
+import { Check, Copy, Download, Trash, X } from 'lucide-react'
 
 export function cx(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(' ')
@@ -28,7 +35,10 @@ export function Button({ variant = 'default', size = 'md', className, ...rest }:
 
 /* ---------------- Inputs ---------------- */
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({
+  className,
+  ...rest
+}: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return (
     <input
       className={cx(
@@ -55,7 +65,10 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
   )
 }
 
-export function TextArea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function TextArea({
+  className,
+  ...rest
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {
   return (
     <textarea
       spellCheck={false}
@@ -171,6 +184,53 @@ export function KV({ k, v }: { k: ReactNode; v: ReactNode }) {
     <div className="flex gap-3 border-b border-line py-1.5 last:border-b-0">
       <div className="w-32 shrink-0 text-xs text-muted">{k}</div>
       <div className="min-w-0 flex-1 font-mono text-xs break-all">{v}</div>
+    </div>
+  )
+}
+
+/* ---------------- Modal ---------------- */
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  footer,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  title: ReactNode
+  footer?: ReactNode
+  children: ReactNode
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button aria-label="关闭" className="absolute inset-0 h-full w-full cursor-default bg-black/60" onClick={onClose} />
+      <div className="relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <button onClick={onClose} className="cursor-pointer text-muted hover:text-fg" aria-label="关闭">
+            <X size={17} />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+        {footer ? (
+          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">
+            {footer}
+          </footer>
+        ) : null}
+      </div>
     </div>
   )
 }

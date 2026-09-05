@@ -66,28 +66,32 @@ function Sidebar({
         </button>
       </div>
 
-      <nav className="-mr-1 flex flex-1 flex-col gap-1 overflow-y-auto pr-1">
-        {GROUPS.map((g) => {
+      <nav className="-mr-1 flex flex-1 flex-col overflow-y-auto pr-1">
+        {GROUPS.map((g, gi) => {
           const items = TOOLS.filter((t) => t.group === g.id && hitIds.has(t.id))
           if (!items.length) return null
           const isCollapsed = effective.has(g.id)
           return (
-            <div key={g.id}>
+            <div key={g.id} className={cx(gi > 0 && 'mt-3')}>
+              {/* 分组标题：刻意做小做淡，只当作分区标签，不与工具项争视线 */}
               <button
                 type="button"
                 onClick={() => onToggleGroup(g.id)}
                 aria-expanded={!isCollapsed}
-                className="flex w-full cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase transition-colors hover:bg-surface-2 hover:text-fg"
+                className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-muted/70 transition-colors hover:bg-surface-2 hover:text-fg"
               >
                 <ChevronDown
-                  size={13}
-                  className={cx('shrink-0 transition-transform', isCollapsed && '-rotate-90')}
+                  size={12}
+                  className={cx('shrink-0 opacity-70 transition-transform', isCollapsed && '-rotate-90')}
                 />
-                <span className="min-w-0 truncate">{g.name}</span>
-                <span className="ml-auto shrink-0 font-normal opacity-70">{items.length}</span>
+                <span className="min-w-0 flex-1 truncate text-left text-[11px] font-semibold tracking-[0.06em]">
+                  {g.name}
+                </span>
+                <span className="shrink-0 text-[10px] tabular-nums opacity-60">{items.length}</span>
               </button>
               {!isCollapsed && (
-                <ul className="mt-0.5 mb-1 flex flex-col gap-0.5">
+                /* 左侧竖线 + 缩进，把归属关系画出来 */
+                <ul className="mt-1 ml-3 flex flex-col gap-px border-l border-muted/25 pl-1.5">
                   {items.map((t) => (
                     <li key={t.id}>
                       <NavLink
@@ -95,15 +99,19 @@ function Sidebar({
                         onClick={onNavigate}
                         className={({ isActive }) =>
                           cx(
-                            'flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] no-underline transition-colors',
+                            'flex items-center gap-2 rounded-md px-2 py-[5px] text-[13px] no-underline transition-colors',
                             isActive
                               ? 'bg-brand/12 font-medium text-brand'
-                              : 'text-muted hover:bg-surface-2 hover:text-fg',
+                              : 'text-fg/75 hover:bg-surface-2 hover:text-fg',
                           )
                         }
                       >
-                        <t.icon size={15} className="shrink-0" />
-                        <span className="truncate">{t.name}</span>
+                        {({ isActive }) => (
+                          <>
+                            <t.icon size={15} className={cx('shrink-0', isActive ? 'opacity-100' : 'opacity-60')} />
+                            <span className="truncate">{t.name}</span>
+                          </>
+                        )}
                       </NavLink>
                     </li>
                   ))}
@@ -116,7 +124,7 @@ function Sidebar({
       </nav>
 
       <div className="border-t border-line px-2 pt-2 text-[11px] leading-relaxed text-muted">
-        全部计算在浏览器本地完成，输入内容不会上传服务器。
+        计算在浏览器本地完成，输入内容不上传。仅「配置生成器」会向公共 DNS 查询域名。
       </div>
     </div>
   )
