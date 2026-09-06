@@ -1,0 +1,15 @@
+{
+  "_comment": "PushKey 映射的字段词表。直接编辑本文件、保存后刷新页面即可生效，不需要重新构建前端。",
+  "_note": "重新部署 dist 会覆盖本文件，改完请同步回项目 public/data/push-key-fields.json。",
+  "updatedAt": "2026-09-06",
+  "fields": [
+    "unique_id",
+    "push_type",
+    "order_no",
+    "product_id",
+    "pro_code",
+    "cpi_url",
+    "tab",
+    "h5_route"
+  ]
+}

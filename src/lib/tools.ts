@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import type { ComponentType } from 'react'
-import { Binary, Braces, FileCog, Images, Lock, Palette, Waypoints } from 'lucide-react'
+import { BellRing, Binary, Braces, FileCog, Images, Lock, Palette, Waypoints } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type GroupId = 'work' | 'common'
@@ -45,6 +45,15 @@ export const TOOLS: Tool[] = [
     keywords: ['tracking', 'mapping', 'md5', 'buried point', '打点', '埋点', '映射', '混淆', '字段'],
     icon: Waypoints,
     component: lazy(() => import('../pages/tools/work/TrackingMapping')),
+  },
+  {
+    id: 'push-key-mapping',
+    name: 'PushKey 映射',
+    group: 'work',
+    desc: 'md5(packageKey + 字段名) 取末尾 N 位、前缀包首字符，配 6 位随机前缀生成推送字段映射表。',
+    keywords: ['push', 'pushkey', 'push key', 'mapping', 'md5', 'firebase', '推送', '映射', '混淆', '字段'],
+    icon: BellRing,
+    component: lazy(() => import('../pages/tools/work/PushKeyMapping')),
   },
   {
     id: 'json-formatter',
