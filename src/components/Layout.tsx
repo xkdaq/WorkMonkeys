@@ -122,6 +122,11 @@ function Sidebar({
         })}
         {!hits.length && <div className="px-2 py-6 text-center text-xs text-muted">没有匹配的工具</div>}
       </nav>
+
+      {/* 版本号常驻左下角：跟着侧栏底部走，不随工具列表滚动 */}
+      <footer className="shrink-0 border-t border-line px-1.5 pt-2 text-[11px] tabular-nums text-muted/70">
+        v{__APP_VERSION__}
+      </footer>
     </div>
   )
 }

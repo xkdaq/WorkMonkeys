@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import type { ComponentType } from 'react'
-import { BellRing, Binary, Braces, FileCog, Images, Lock, Palette, Waypoints } from 'lucide-react'
+import { BellRing, Binary, Braces, FileCog, Hash, Images, KeyRound, Lock, Palette, Waypoints } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type GroupId = 'work' | 'common'
@@ -90,6 +90,24 @@ export const TOOLS: Tool[] = [
     keywords: ['icon', 'appicon', 'logo', 'resize', 'favicon', 'mipmap', '图标', '切图', '尺寸', '生成'],
     icon: Images,
     component: lazy(() => import('../pages/tools/misc/AppIconTool')),
+  },
+  {
+    id: 'random-string',
+    name: '随机字符串生成',
+    group: 'common',
+    desc: '按选定字符集批量生成随机串，可排除易混淆字符、限定每类必现，适合造密码与 token。',
+    keywords: ['random', 'rand', 'string', 'password', 'token', 'key', 'uuid', 'nonce', 'salt', '随机', '随机字符串', '密码', '口令', '密钥', '验证码'],
+    icon: KeyRound,
+    component: lazy(() => import('../pages/tools/misc/RandomStringTool')),
+  },
+  {
+    id: 'hashcode',
+    name: 'HashCode 生成',
+    group: 'common',
+    desc: '按 Java String.hashCode() 算哈希，支持批量与冲突检测，结果与 JVM 一致。',
+    keywords: ['hashcode', 'hash', 'java', 'string', '哈希', '散列', '校验'],
+    icon: Hash,
+    component: lazy(() => import('../pages/tools/misc/HashCodeTool')),
   },
   {
     id: 'color',
