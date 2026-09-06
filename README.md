@@ -2,7 +2,7 @@
 
 平时开发要用的小工具集合，纯前端静态站，**所有计算都在浏览器本地完成**，输入内容不上传任何服务器 —— 贴密钥、贴生产环境的 JSON 都不用犹豫。
 
-## 已有工具（6 个）
+## 已有工具（7 个）
 
 | 分组 | 工具 | 说明 |
 | --- | --- | --- |
@@ -11,6 +11,7 @@
 | 常用工具 | JSON 格式化 / 校验 | 美化、压缩、键名排序、转义/反转义，报错定位到行列 |
 | | Base64 编解码 | UTF-8 文本 / 文件 Data URL，支持 URL-safe，识别图片自动预览 |
 | | AES / DES 加解密 | AES/DES/3DES/Rabbit/RC4，模式、填充、密钥与 IV 编码全可选 |
+| | App 图标生成 | 传 1024×1024 源图，导出 iOS / Android / macOS / watchOS / Web 全套尺寸并打包 zip |
 | | 颜色转换 | HEX/RGB/HSL 互转、透明度滑块（%↔Alpha 十六进制）+ Android / Compose / iOS 写法 + 对比度检测 |
 
 早期版本还带过 JSON↔YAML、JSONPath、JWT、哈希、HMAC、RSA、时间戳、Cron、正则、Diff、二维码、UUID 等
@@ -83,6 +84,37 @@ Vercel / Netlify / Cloudflare Pages 直接连仓库即可，构建命令 `npm ru
 1. `vite.config.ts` 里把 `base` 改成 `'/tools/'`
 2. `src/main.tsx` 的 `<BrowserRouter>` 加上 `basename="/tools"`
 
+## 维护打点字段词表
+
+「行为打点映射」的字段词表**不在代码里**，而是一个静态资源文件：
+
+```
+public/data/tracking-fields.json   →  构建后落到  dist/data/tracking-fields.json
+```
+
+页面每次打开都会去读这个文件（带 `no-cache`，改完刷新就能看到新内容）。所以要加字段有两条路：
+
+1. **直接改服务器上的 `dist/data/tracking-fields.json`** —— 保存后刷新页面即生效，不需要重新构建、不需要重新部署，所有人打开都是新的。
+2. 改项目里的 `public/data/tracking-fields.json`，再正常构建部署。
+
+文件格式（`fields` 之外的字段只是给人看的注释）：
+
+```json
+{
+  "updatedAt": "2026-09-06",
+  "fields": ["modular", "page", "start_time"]
+}
+```
+
+也接受直接写成一个字符串数组。空行、重复项会自动忽略。
+
+> **注意**：走第 1 条路时，下次部署新的 `dist/` 会把服务器上的改动覆盖掉。改完记得同步回项目里的
+> `public/data/tracking-fields.json`；或者部署时排除它，例如
+> `rsync -av --exclude 'data/tracking-fields.json' dist/ 服务器目录/`。
+
+页面上的「字段词表」是**只读**的：点开能看到当前有多少个字段、具体是哪些，并可整份复制；
+增删一律去改上面那个文件。弹窗里的「重新加载」会重新拉一次文件，改完不用刷新整页也能看到最新的。
+
 ## 新增一个工具
 
 三步，不需要动路由：
@@ -133,4 +165,4 @@ Vercel / Netlify / Cloudflare Pages 直接连仓库即可，构建命令 `npm ru
 
 Vite 8 · React 19 · TypeScript 6 · Tailwind CSS 4 · React Router 7
 
-计算相关只剩 crypto-js（AES/DES 与 MD5）。
+计算相关：crypto-js（AES/DES 与 MD5）、fflate（图标包 zip）。

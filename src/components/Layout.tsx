@@ -122,10 +122,6 @@ function Sidebar({
         })}
         {!hits.length && <div className="px-2 py-6 text-center text-xs text-muted">没有匹配的工具</div>}
       </nav>
-
-      <div className="border-t border-line px-2 pt-2 text-[11px] leading-relaxed text-muted">
-        计算在浏览器本地完成，输入内容不上传。仅「配置生成器」会向公共 DNS 查询域名。
-      </div>
     </div>
   )
 }

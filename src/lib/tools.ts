@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import type { ComponentType } from 'react'
-import { Binary, Braces, FileCog, Lock, Palette, Waypoints } from 'lucide-react'
+import { Binary, Braces, FileCog, Images, Lock, Palette, Waypoints } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type GroupId = 'work' | 'common'
@@ -72,6 +72,15 @@ export const TOOLS: Tool[] = [
     keywords: ['aes', 'des', '3des', 'cbc', 'ecb', 'iv', '对称', '加密', '解密'],
     icon: Lock,
     component: lazy(() => import('../pages/tools/crypto/AesTool')),
+  },
+  {
+    id: 'app-icon',
+    name: 'App 图标生成',
+    group: 'common',
+    desc: '传一张 1024×1024 的图，一次导出 iOS / Android / macOS / watchOS / Web 全套尺寸并打包 zip。',
+    keywords: ['icon', 'appicon', 'logo', 'resize', 'favicon', 'mipmap', '图标', '切图', '尺寸', '生成'],
+    icon: Images,
+    component: lazy(() => import('../pages/tools/misc/AppIconTool')),
   },
   {
     id: 'color',

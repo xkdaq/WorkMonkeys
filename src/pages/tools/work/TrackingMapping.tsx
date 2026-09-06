@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import CryptoJS from 'crypto-js'
-import { ListPlus, Play, Plus, RotateCcw } from 'lucide-react'
+import { List, Play, RefreshCw } from 'lucide-react'
 import ToolShell from '../../../components/ToolShell'
 import {
   Alert,
@@ -14,61 +14,13 @@ import {
   Segmented,
   TextArea,
 } from '../../../components/ui'
-
-/** 默认字段词表，与后端脚本保持一致 */
-const DEFAULT_WORDS = [
-  'modular', 'page', 'start_time', 'end_time', 'duration', 'package_id',
-  'leave_by', 'product_id', 'product_term', 'product_rate', 'product_position',
-  'product_num', 'action_cnt', 'package_type', 'extra', 'repaymane_test',
-  'amount_selection', 'default_select_num', 'final_select_num', 'product_cnt',
-  'cancel_product_cnt', 'permission_types_apply', 'permission_types_fail',
-  'repay_type', 'expiry_date', 'apply_amount', 'fee_amount',
-  'is_click_repay_detail', 'is_click_loan_info', 'loan_info', 'base_info',
-  'emergency_contact', 'biometric', 'idcard', 'first_bankcard', 'add_bankcard',
-  'question', 'balance', 'is_click', 'is_confirm', 'apply_amt', 'expiry_amt',
-  'ocr_detail', 'result', 'failCount', 'modifyStartTime', 'modifyDuration',
-  'isModified', 'modifyEditDistance', 'ocr_reuse',
-]
-
-const DEFAULT_TEXT = DEFAULT_WORDS.join('\n')
-const WORDS_KEY = 'wm-tracking-words'
-
-function loadWords(): string {
-  try {
-    return localStorage.getItem(WORDS_KEY) ?? DEFAULT_TEXT
-  } catch {
-    return DEFAULT_TEXT
-  }
-}
-
-function saveWords(text: string) {
-  try {
-    if (text === DEFAULT_TEXT) localStorage.removeItem(WORDS_KEY)
-    else localStorage.setItem(WORDS_KEY, text)
-  } catch {
-    /* 隐私模式下忽略 */
-  }
-}
-
-/** 一行一个字段，去掉空行与重复项，保留原有顺序 */
-function parseWords(text: string): string[] {
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const raw of text.split('\n')) {
-    const w = raw.trim()
-    if (w && !seen.has(w)) {
-      seen.add(w)
-      out.push(w)
-    }
-  }
-  return out
-}
+import { FIELDS_FILE, loadFields } from '../../../lib/tracking-fields'
 
 interface Params {
   index: number
   prefix: string
   packageKeys: string
-  wordsText: string
+  fields: string[]
 }
 
 interface Result {
@@ -79,9 +31,8 @@ interface Result {
 }
 
 function build(p: Params): Result {
-  const words = parseWords(p.wordsText)
   const mapping: Record<string, string> = {}
-  for (const word of words) {
+  for (const word of p.fields) {
     const md5 = CryptoJS.MD5(p.packageKeys + word).toString()
     // 对齐 Python 的 md5[-index:]：index 为 0 时取完整 32 位
     mapping[word] = p.prefix + (p.index > 0 ? md5.slice(-p.index) : md5)
@@ -97,7 +48,7 @@ function build(p: Params): Result {
 
   return {
     mapping,
-    count: words.length,
+    count: p.fields.length,
     collisions: [...byValue.entries()].filter(([, ws]) => ws.length > 1),
     params: p,
   }
@@ -107,14 +58,37 @@ export default function TrackingMapping() {
   const [index, setIndex] = useState(6)
   const [prefix, setPrefix] = useState('')
   const [packageKeys, setPackageKeys] = useState('')
-  const [wordsText, setWordsText] = useState(loadWords)
   const [shape, setShape] = useState<'mapping' | 'full'>('mapping')
   const [result, setResult] = useState<Result | null>(null)
-  const [editorOpen, setEditorOpen] = useState(false)
+  const [listOpen, setListOpen] = useState(false)
 
-  const params: Params = { index, prefix, packageKeys, wordsText }
-  const wordCount = useMemo(() => parseWords(wordsText).length, [wordsText])
-  const customized = wordsText !== DEFAULT_TEXT
+  /** 词表来自服务器上的静态文件，页面只读不改 */
+  const [fields, setFields] = useState<string[]>([])
+  const [updatedAt, setUpdatedAt] = useState<string>()
+  const [loading, setLoading] = useState(true)
+  const [loadErr, setLoadErr] = useState('')
+
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setLoadErr('')
+    try {
+      const src = await loadFields()
+      setFields(src.fields)
+      setUpdatedAt(src.updatedAt)
+    } catch (e) {
+      setLoadErr(e instanceof Error ? e.message : String(e))
+      setFields([])
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  const ready = !loading && !loadErr && fields.length > 0
+  const params: Params = { index, prefix, packageKeys, fields }
 
   // 结果生成后又改了参数时提醒一下，避免把旧结果当成新的
   const stale =
@@ -122,7 +96,7 @@ export default function TrackingMapping() {
     (result.params.index !== index ||
       result.params.prefix !== prefix ||
       result.params.packageKeys !== packageKeys ||
-      result.params.wordsText !== wordsText)
+      result.params.fields !== fields)
 
   const generate = () => setResult(build(params))
 
@@ -139,7 +113,7 @@ export default function TrackingMapping() {
     >
       <Panel title="参数">
         <div className="grid gap-3 md:grid-cols-[120px_200px_1fr]">
-          <Field label="index · 取末尾位数" hint={index > 0 ? `md5 后 ${index} 位` : '0 表示取完整 32 位'}>
+          <Field label="index · 取末尾位数">
             <Input
               type="number"
               min={0}
@@ -155,7 +129,6 @@ export default function TrackingMapping() {
               value={prefix}
               onChange={(e) => setPrefix(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && generate()}
-              placeholder="如 wm_"
               className="font-mono"
             />
           </Field>
@@ -164,26 +137,36 @@ export default function TrackingMapping() {
               value={packageKeys}
               onChange={(e) => setPackageKeys(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && generate()}
-              placeholder="拼在字段名前面一起做 md5"
               className="font-mono"
             />
           </Field>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <Button size="md" onClick={() => setEditorOpen(true)}>
-            <ListPlus size={15} />
+          <Button size="md" onClick={() => setListOpen(true)} disabled={!ready}>
+            <List size={15} />
             字段词表
-            <span className="ml-1 rounded bg-brand/15 px-1.5 py-0.5 text-[11px] text-brand">{wordCount}</span>
+            <span className="ml-1 rounded bg-brand/15 px-1.5 py-0.5 text-[11px] text-brand">
+              {loading ? '…' : fields.length}
+            </span>
           </Button>
-          {customized && <span className="text-xs text-warn">已自定义</span>}
+          {updatedAt && <span className="text-xs text-muted">更新于 {updatedAt}</span>}
           <div className="flex-1" />
-          <Button variant="primary" size="md" onClick={generate}>
+          <Button variant="primary" size="md" onClick={generate} disabled={!ready}>
             <Play size={15} />
             生成
           </Button>
         </div>
       </Panel>
+
+      {loadErr && (
+        <Alert>
+          {`${loadErr}\n检查服务器上是否存在 ${FIELDS_FILE}。`}
+          <button onClick={() => void reload()} className="mt-2 block cursor-pointer underline">
+            重试
+          </button>
+        </Alert>
+      )}
 
       {stale && <Alert kind="warn">参数已改动，下面还是上一次的结果，点「生成」刷新。</Alert>}
 
@@ -215,96 +198,42 @@ export default function TrackingMapping() {
         {result ? (
           <TextArea readOnly value={output} className="min-h-[440px] rounded-none border-0" />
         ) : (
-          <div className="py-20 text-center text-sm text-muted">填好参数后点右上角的「生成」</div>
+          <div className="py-20 text-center text-sm text-muted">
+            {loading ? '正在读取字段词表…' : '填好参数后点右上角的「生成」'}
+          </div>
         )}
       </Panel>
 
       <Modal
-        open={editorOpen}
-        onClose={() => setEditorOpen(false)}
-        title={`字段词表 · ${wordCount} 个`}
+        open={listOpen}
+        onClose={() => setListOpen(false)}
+        title={`字段词表 · ${fields.length} 个`}
         footer={
           <>
-            <Button
-              variant="ghost"
-              disabled={!customized}
-              onClick={() => {
-                setWordsText(DEFAULT_TEXT)
-                saveWords(DEFAULT_TEXT)
-              }}
-            >
-              <RotateCcw size={14} />
-              恢复默认
+            <Button variant="ghost" onClick={() => void reload()} disabled={loading}>
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              重新加载
             </Button>
-            <Button variant="primary" onClick={() => setEditorOpen(false)}>
-              完成
+            <CopyButton text={fields.join('\n')} label="复制全部" />
+            <Button variant="primary" onClick={() => setListOpen(false)}>
+              关闭
             </Button>
           </>
         }
       >
-        <WordsEditor
-          value={wordsText}
-          onChange={(text) => {
-            setWordsText(text)
-            saveWords(text)
-          }}
-        />
+        <p className="mb-3 rounded-lg border border-line bg-surface-2 p-2.5 text-xs leading-relaxed text-muted">
+          词表来自服务器上的 <code className="font-mono text-fg">{FIELDS_FILE}</code>，页面只读。
+          增删字段请直接改那个文件，保存后刷新页面（或点下面的「重新加载」）即生效，不用重新构建。
+        </p>
+        <ol className="grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-2">
+          {fields.map((f, i) => (
+            <li key={f} className="flex items-baseline gap-2 border-b border-line/60 py-1 text-xs">
+              <span className="w-6 shrink-0 text-right tabular-nums text-muted">{i + 1}</span>
+              <code className="min-w-0 flex-1 font-mono break-all">{f}</code>
+            </li>
+          ))}
+        </ol>
       </Modal>
-
-      <p className="text-xs text-muted">
-        算法：<code className="font-mono">prefix + md5(package_keys + 字段名).hexdigest()[-index:]</code>
-        ，与后端 Python 脚本逐字节一致。词表改动记在本地浏览器，换设备不会同步。
-      </p>
     </ToolShell>
-  )
-}
-
-function WordsEditor({ value, onChange }: { value: string; onChange: (text: string) => void }) {
-  const [draft, setDraft] = useState('')
-  const areaRef = useRef<HTMLTextAreaElement>(null)
-
-  const add = () => {
-    const w = draft.trim()
-    if (!w) return
-    if (!parseWords(value).includes(w)) {
-      onChange(value.replace(/\s*$/, '') + '\n' + w)
-      // 追加后滚到底，让人看见加进去了
-      window.setTimeout(() => {
-        const el = areaRef.current
-        if (el) el.scrollTop = el.scrollHeight
-      }, 0)
-    }
-    setDraft('')
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex gap-2">
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              add()
-            }
-          }}
-          placeholder="输入字段名后回车，追加到末尾"
-          className="font-mono"
-        />
-        <Button onClick={add} disabled={!draft.trim()} className="shrink-0">
-          <Plus size={15} />
-          添加
-        </Button>
-      </div>
-      <TextArea
-        ref={areaRef}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="一行一个字段名"
-        className="min-h-[46vh]"
-      />
-      <p className="text-xs text-muted">一行一个字段名，空行和重复项会自动忽略。改动即时保存在本地浏览器。</p>
-    </div>
   )
 }

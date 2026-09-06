@@ -268,13 +268,18 @@ export function CopyButton({ text, label = '复制' }: { text: string; label?: s
   )
 }
 
-export function downloadText(filename: string, text: string, mime = 'text/plain;charset=utf-8') {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }))
+export function downloadBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
   a.download = filename
   a.click()
-  URL.revokeObjectURL(url)
+  // 下载在部分浏览器里是异步开始的，立刻 revoke 会让它拿到空文件
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+export function downloadText(filename: string, text: string, mime = 'text/plain;charset=utf-8') {
+  downloadBlob(filename, new Blob([text], { type: mime }))
 }
 
 export function DownloadButton({ filename, text }: { filename: string; text: string }) {
