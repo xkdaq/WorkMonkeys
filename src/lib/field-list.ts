@@ -25,8 +25,9 @@ export async function loadFieldList(file: string): Promise<FieldsSource> {
 
   const json: unknown = await res.json()
 
-  // 同时接受 { fields: [...] } 和裸数组两种写法，手改文件时不容易出错
-  const raw = Array.isArray(json) ? json : (json as { fields?: unknown }).fields
+  // 同时接受 { fields: [...] }、{ words: [...] } 和裸数组三种写法，手改文件时不容易出错
+  const obj = Array.isArray(json) ? null : (json as { fields?: unknown; words?: unknown; updatedAt?: string })
+  const raw = obj ? (obj.fields ?? obj.words) : json
   if (!Array.isArray(raw)) {
     throw new Error(`${file} 格式不对：需要字符串数组，或 { "fields": [...] }`)
   }
@@ -34,6 +35,6 @@ export async function loadFieldList(file: string): Promise<FieldsSource> {
   const fields = raw.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim())
   if (fields.length === 0) throw new Error(`${file} 里没有任何字段`)
 
-  const updatedAt = !Array.isArray(json) ? (json as { updatedAt?: string }).updatedAt : undefined
+  const updatedAt = obj?.updatedAt
   return { fields: [...new Set(fields)], updatedAt }
 }

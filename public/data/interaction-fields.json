@@ -1,0 +1,25 @@
+{
+  "_comment": "前端交互映射的固定字段集合。直接编辑本文件、保存后刷新页面即可生效，不需要重新构建前端。",
+  "_note": "重新部署 dist 会覆盖本文件，改完请同步回项目 public/data/interaction-fields.json。",
+  "updatedAt": "2026-09-08",
+  "fields": [
+    "appid",
+    "open_url",
+    "access_token",
+    "api_host",
+    "host",
+    "package_id",
+    "position",
+    "orderPosition",
+    "amount_available",
+    "index",
+    "flag",
+    "image_path",
+    "user_name",
+    "user_number",
+    "loan_type",
+    "order_no",
+    "tab",
+    "image_path_2"
+  ]
+}

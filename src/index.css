@@ -2,32 +2,47 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* 调色板以 RGB 通道为单一来源：颜色本身由 rgb() 组合而来，半透明色则用
+   rgba(<通道>, <透明度>) 派生。原因见文件底部「微信 WebView 半透明色兼容」一节。 */
 :root {
-  --bg: #f6f7fb;
-  --surface: #ffffff;
-  --surface-2: #f1f2f7;
-  --border: #e2e4ee;
-  --fg: #1a1c25;
-  --muted: #64687d;
-  --brand: #5b4ef0;
-  --brand-fg: #ffffff;
-  --ok: #17864f;
-  --warn: #a86a00;
-  --err: #cf2b3f;
+  --bg-rgb: 246, 247, 251;
+  --surface-rgb: 255, 255, 255;
+  --surface-2-rgb: 241, 242, 247;
+  --border-rgb: 226, 228, 238;
+  --fg-rgb: 26, 28, 37;
+  --muted-rgb: 100, 104, 125;
+  --brand-rgb: 91, 78, 240;
+  --brand-fg-rgb: 255, 255, 255;
+  --ok-rgb: 23, 134, 79;
+  --warn-rgb: 168, 106, 0;
+  --err-rgb: 207, 43, 63;
+  --black-rgb: 0, 0, 0;
+
+  --bg: rgb(var(--bg-rgb));
+  --surface: rgb(var(--surface-rgb));
+  --surface-2: rgb(var(--surface-2-rgb));
+  --border: rgb(var(--border-rgb));
+  --fg: rgb(var(--fg-rgb));
+  --muted: rgb(var(--muted-rgb));
+  --brand: rgb(var(--brand-rgb));
+  --brand-fg: rgb(var(--brand-fg-rgb));
+  --ok: rgb(var(--ok-rgb));
+  --warn: rgb(var(--warn-rgb));
+  --err: rgb(var(--err-rgb));
 }
 
 .dark {
-  --bg: #0e0f14;
-  --surface: #161822;
-  --surface-2: #1d2030;
-  --border: #2a2e40;
-  --fg: #e7e9f2;
-  --muted: #949ab4;
-  --brand: #8b7dff;
-  --brand-fg: #12121a;
-  --ok: #45d18a;
-  --warn: #e8b04b;
-  --err: #ff6b7d;
+  --bg-rgb: 14, 15, 20;
+  --surface-rgb: 22, 24, 34;
+  --surface-2-rgb: 29, 32, 48;
+  --border-rgb: 42, 46, 64;
+  --fg-rgb: 231, 233, 242;
+  --muted-rgb: 148, 154, 180;
+  --brand-rgb: 139, 125, 255;
+  --brand-fg-rgb: 18, 18, 26;
+  --ok-rgb: 69, 209, 138;
+  --warn-rgb: 232, 176, 75;
+  --err-rgb: 255, 107, 125;
 }
 
 @theme inline {
@@ -80,4 +95,100 @@ textarea,
 input,
 select {
   font-family: inherit;
+}
+
+/* Tailwind 的 preflight 把 placeholder 设成 color-mix(currentcolor 50%)，微信里会退化成
+   与正文同色。这里给一个明确的淡色，无需 color-mix()。 */
+::placeholder {
+  color: rgba(var(--muted-rgb), 0.7);
+}
+
+/* ── 微信 WebView 半透明色兼容 ────────────────────────────────────────────
+   Tailwind v4 把 `bg-brand/5` 这类透明度工具类编译成 color-mix()，并且降级值
+   是「完全不透明的原色」：
+
+     .bg-brand\/5 { background-color: var(--brand) }
+     @supports (color: color-mix(in lab, red, red)) {
+       .bg-brand\/5 { background-color: color-mix(in oklab, var(--brand) 5%, transparent) }
+     }
+
+   color-mix() 需要 Chromium 111+ / Safari 16.2+。微信内置 WebView（安卓 XWeb/X5
+   内核、以及低版本 iOS 的 WKWebView）常低于此，于是走降级分支：5% 的淡紫底变成
+   实心品牌紫（选中态文字看不清），50% 的遮罩层变成纯黑（弹窗背后全黑）。
+
+   下面用 rgba(var(--x-rgb), <透明度>) 重写这些工具类 —— 通道值带逗号，走的是最老的
+   rgba() 语法，且因为含 var() 不会被压缩器折成 #RRGGBBAA，各版本微信内核都认。规则位于 utilities 层
+   末尾，同层同权重、靠源码顺序覆盖 Tailwind 的原始声明，所有浏览器行为一致。
+
+   ⚠️ 新增 `<颜色>/<透明度>` 工具类时必须在这里补一条，否则该类在微信里又会变成
+      实心色。`npm run build` 会做一致性校验，漏了会直接报错。 */
+@layer utilities {
+  .bg-brand\/5 {
+    background-color: rgba(var(--brand-rgb), 0.05);
+  }
+  .bg-brand\/12 {
+    background-color: rgba(var(--brand-rgb), 0.12);
+  }
+  .bg-brand\/15 {
+    background-color: rgba(var(--brand-rgb), 0.15);
+  }
+  .bg-err\/10 {
+    background-color: rgba(var(--err-rgb), 0.1);
+  }
+  .bg-ok\/10 {
+    background-color: rgba(var(--ok-rgb), 0.1);
+  }
+  .bg-warn\/10 {
+    background-color: rgba(var(--warn-rgb), 0.1);
+  }
+  .bg-surface\/60 {
+    background-color: rgba(var(--surface-rgb), 0.6);
+  }
+  .bg-black\/50 {
+    background-color: rgba(var(--black-rgb), 0.5);
+  }
+  .bg-black\/60 {
+    background-color: rgba(var(--black-rgb), 0.6);
+  }
+
+  .border-brand\/60 {
+    border-color: rgba(var(--brand-rgb), 0.6);
+  }
+  .border-err\/40 {
+    border-color: rgba(var(--err-rgb), 0.4);
+  }
+  .border-line\/60 {
+    border-color: rgba(var(--border-rgb), 0.6);
+  }
+  .border-muted\/25 {
+    border-color: rgba(var(--muted-rgb), 0.25);
+  }
+  .border-ok\/40 {
+    border-color: rgba(var(--ok-rgb), 0.4);
+  }
+  .border-warn\/40 {
+    border-color: rgba(var(--warn-rgb), 0.4);
+  }
+  .hover\:border-brand\/40:hover {
+    border-color: rgba(var(--brand-rgb), 0.4);
+  }
+  .hover\:border-brand\/60:hover {
+    border-color: rgba(var(--brand-rgb), 0.6);
+  }
+  .hover\:border-err\/60:hover {
+    border-color: rgba(var(--err-rgb), 0.6);
+  }
+  .focus\:border-brand\/70:focus {
+    border-color: rgba(var(--brand-rgb), 0.7);
+  }
+
+  .text-fg\/75 {
+    color: rgba(var(--fg-rgb), 0.75);
+  }
+  .text-muted\/70 {
+    color: rgba(var(--muted-rgb), 0.7);
+  }
+  .placeholder\:text-muted\/70::placeholder {
+    color: rgba(var(--muted-rgb), 0.7);
+  }
 }

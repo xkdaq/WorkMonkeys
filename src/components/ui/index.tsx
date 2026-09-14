@@ -138,20 +138,32 @@ export function Segmented<T extends string>({
   value,
   onChange,
   options,
+  className,
+  fill = false,
 }: {
   value: T
   onChange: (v: T) => void
   options: Array<{ value: T; label: ReactNode }>
+  className?: string
+  /** 撑满容器宽度、按钮等分，并对齐输入框高度（h-9）。用于放进 Field 一列时避免右侧留白 */
+  fill?: boolean
 }) {
   return (
-    <div className="inline-flex rounded-lg border border-line bg-surface-2 p-0.5">
+    <div
+      className={cx(
+        'rounded-lg border border-line bg-surface-2 p-0.5',
+        fill ? 'flex h-9 w-full' : 'inline-flex',
+        className,
+      )}
+    >
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
           className={cx(
-            'cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+            'cursor-pointer rounded-md text-xs font-medium transition-colors',
+            fill ? 'flex flex-1 items-center justify-center px-3' : 'px-3 py-1.5',
             value === o.value ? 'bg-brand text-brand-fg' : 'text-muted hover:text-fg',
           )}
         >

@@ -5,7 +5,7 @@
  *   server      ← 正式环境接口 / 测试环境接口 / 标注「入口」的首个 URL，域名经 DNS 解析成 IP
  *   CRYPT_TYPE  ← 固定 AES
  *   REQUEST_KEY ← 中转服务器配置的 aes_key,aes_iv
- *   PACKAGE     ← 包名
+ *   PACKAGE     ← 包名 / 真包名
  *   CWConfig    ← 后台配置的 package_key,sign_key,aes_key,aes_iv
  *   DEV_PCG     ← 假包名
  */
@@ -60,10 +60,13 @@ function subValue(content: string, section: string, key: string): string | null 
   return m ? m[1].trim() : null
 }
 
-/** 取顶层单行属性，如「包名: com.foo.bar」 */
-function topValue(content: string, key: string): string | null {
-  const m = new RegExp('^\\s*' + escapeRe(key) + '\\s*:\\s*([^\\s#]+)', 'm').exec(content)
-  return m ? m[1].trim() : null
+/** 取顶层单行属性，如「包名: com.foo.bar」；可传多个别名，按顺序取首个命中的 */
+function topValue(content: string, keys: string | string[]): string | null {
+  for (const key of Array.isArray(keys) ? keys : [keys]) {
+    const m = new RegExp('^\\s*' + escapeRe(key) + '\\s*:\\s*([^\\s#]+)', 'm').exec(content)
+    if (m) return m[1].trim()
+  }
+  return null
 }
 
 /** 找出用于生成 server 的入口 URL */
@@ -180,9 +183,9 @@ export async function generateConfig(content: string, resolveServer: boolean): P
     })
   }
 
-  // 4. PACKAGE
-  const pkg = topValue(content, '包名')
-  fields.push({ key: 'PACKAGE', label: '包名', value: pkg ?? '', ok: Boolean(pkg), note: pkg ? undefined : '没找到「包名」' })
+  // 4. PACKAGE ← 包名 / 真包名（真机配置常写「真包名」，与「假包名」成对）
+  const pkg = topValue(content, ['包名', '真包名'])
+  fields.push({ key: 'PACKAGE', label: '包名', value: pkg ?? '', ok: Boolean(pkg), note: pkg ? undefined : '没找到「包名/真包名」' })
 
   // 5. CWConfig
   const parts = [

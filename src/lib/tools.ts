@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import type { ComponentType } from 'react'
-import { BellRing, Binary, Braces, FileCog, Hash, Images, KeyRound, Lock, Palette, Waypoints } from 'lucide-react'
+import { BellRing, Binary, Braces, FileCog, Hash, Images, KeyRound, Lock, Palette, Shuffle, Waypoints } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type GroupId = 'work' | 'common'
@@ -54,6 +54,15 @@ export const TOOLS: Tool[] = [
     keywords: ['push', 'pushkey', 'push key', 'mapping', 'md5', 'firebase', '推送', '映射', '混淆', '字段'],
     icon: BellRing,
     component: lazy(() => import('../pages/tools/work/PushKeyMapping')),
+  },
+  {
+    id: 'interaction-mapping',
+    name: '前端交互映射',
+    group: 'work',
+    desc: '把固定的前端交互字段集合随机映射成互不重复的中性英文单词，输出 JSON 与对应表。',
+    keywords: ['interaction', 'mapping', 'word', 'obfuscate', 'js bridge', '前端', '交互', '映射', '混淆', '单词', '字段'],
+    icon: Shuffle,
+    component: lazy(() => import('../pages/tools/work/InteractionMapping')),
   },
   {
     id: 'json-formatter',

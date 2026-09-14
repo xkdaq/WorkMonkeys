@@ -152,6 +152,7 @@ export default function AesTool() {
           </Field>
           <Field label="密文编码">
             <Segmented
+              fill
               value={outEnc}
               onChange={setOutEnc}
               options={[
