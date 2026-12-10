@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Check, Globe, Play, RefreshCw, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { Check, CloudUpload, Globe, Play, RefreshCw, Sparkles, TriangleAlert, Undo2, WandSparkles, X } from 'lucide-react'
 import ToolShell from '../../../components/ToolShell'
 import {
   Alert,
@@ -16,13 +16,16 @@ import {
 } from '../../../components/ui'
 import {
   AES_KEY_LENGTHS,
-  SAMPLE_INPUT,
+  formatConfig,
   generateConfig,
   makeKeys,
   normalizeHost,
+  parseConfig,
   resolveIp,
 } from '../../../lib/config-generator'
 import type { AesKeyLength, Field, FieldStatus, GenerateOptions, ResolveResult } from '../../../lib/config-generator'
+import { StoreError, loadToken, putConfig, saveToken } from '../../../lib/config-store'
+import ConfigArchive from './ConfigArchive'
 
 const AES_LEN_KEY = 'wm-config-aes-key-length'
 
@@ -103,10 +106,38 @@ export default function ConfigGenerator() {
   const [aesKeyLength, setAesKeyLength] = useState<AesKeyLength>(loadAesLength)
   // 自动生成的密钥整组保留，改选项、重复点生成都不变，只有点「换一组」才重抽
   const [keys, setKeys] = useState(makeKeys)
+  // 回填前的原文，用于撤销；只在回填后文本没再改动过时提供撤销，避免把之后的手动修改一起撤掉
+  const [undo, setUndo] = useState<{ before: string; after: string } | null>(null)
+  const canUndo = undo !== null && undo.after === input
   // 同一个域名只查一次 DNS：改个选项就重新生成时不必再联网
   const dnsCache = useRef(new Map<string, ResolveResult>())
   // DNS 慢的时候连点几次，只认最后一次的结果
   const runId = useRef(0)
+  // 存档口令记在本机浏览器里，在下方「服务器存档」里输入
+  const [token, setTokenState] = useState(loadToken)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [archiveTick, setArchiveTick] = useState(0)
+  const archiveRef = useRef<HTMLDivElement>(null)
+  const setToken = useCallback((t: string) => {
+    saveToken(t)
+    setTokenState(t)
+  }, [])
+  // 自动生成的密钥跟着包名走：同一个包反复生成、回填、保存都是同一组，换了一个包就换一组，
+  // 免得两个 App 用上同一套密钥
+  const keysOwner = useRef<string | null>(null)
+
+  function keysFor(text: string) {
+    const pkg = parseConfig(text).pkg
+    if (pkg && keysOwner.current && pkg !== keysOwner.current) {
+      const k = makeKeys()
+      setKeys(k)
+      keysOwner.current = pkg
+      return k
+    }
+    if (pkg) keysOwner.current = pkg
+    return keys
+  }
 
   async function cachedResolve(host: string): Promise<ResolveResult> {
     const hit = dnsCache.current.get(host)
@@ -116,22 +147,23 @@ export default function ConfigGenerator() {
     return r
   }
 
-  async function run(over: Partial<GenerateOptions> = {}) {
-    if (!input.trim()) {
+  async function run(over: Partial<GenerateOptions> = {}, text = input) {
+    if (!text.trim()) {
       setErr('先粘贴配置文本')
       return
     }
     const id = ++runId.current
+    const k = over.keys ?? keysFor(text)
     setErr('')
     setBusy(true)
     try {
-      const r = await generateConfig(input, {
+      const r = await generateConfig(text, {
         resolveServer,
         autoGenerate,
         aesKeyLength,
-        keys,
         resolve: cachedResolve,
         ...over,
+        keys: k,
       })
       if (id !== runId.current) return
       setFields(r.fields)
@@ -141,6 +173,71 @@ export default function ConfigGenerator() {
     } finally {
       if (id === runId.current) setBusy(false)
     }
+  }
+
+  /** 按示例格式重排配置文本，缺的密钥用和结果里同一组值补上 */
+  function backfill() {
+    if (!input.trim()) {
+      setErr('先粘贴配置文本')
+      return
+    }
+    const after = formatConfig(input, { autoGenerate, aesKeyLength, keys: keysFor(input) })
+    setUndo({ before: canUndo ? undo.before : input, after })
+    setInput(after)
+    setNotice('')
+  }
+
+  /** 先按示例回填（保证自动生成的密钥写进文本里），再按包名存一个新版本到服务器 */
+  async function save() {
+    if (!input.trim()) {
+      setErr('先粘贴配置文本')
+      return
+    }
+    if (!token) {
+      setErr('先在下方「服务器存档」里输入口令')
+      archiveRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    const text = formatConfig(input, { autoGenerate, aesKeyLength, keys: keysFor(input) })
+    const parsed = parseConfig(text)
+    if (!parsed.pkg) {
+      setErr('配置里没找到包名。存档按包名归档，补上「包名: com.xxx.xxx」再保存')
+      return
+    }
+    if (text !== input) {
+      setUndo({ before: canUndo ? undo.before : input, after: text })
+      setInput(text)
+    }
+    setErr('')
+    setNotice('')
+    setSaving(true)
+    try {
+      const r = await putConfig(token, parsed.pkg, text, parsed.info.appName)
+      setNotice(
+        r.unchanged
+          ? `${r.id} 和上次保存的内容一样，没有新增版本`
+          : `已保存 ${r.id}，共 ${r.versionCount} 个版本`,
+      )
+      setArchiveTick((t) => t + 1)
+    } catch (e) {
+      if (e instanceof StoreError && e.status === 401) {
+        setToken('')
+        setErr('存档口令不对，在下方「服务器存档」里重新输入')
+      } else {
+        setErr(`保存失败：${e instanceof Error ? e.message : String(e)}`)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** 从存档载入：替换配置文本并直接生成 */
+  function loadFromArchive(content: string, label: string) {
+    setInput(content)
+    setUndo(null)
+    void run({}, content)
+    setNotice(`已载入 ${label}`)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   /** 改了生成选项：已经出过结果就顺手刷新，免得结果和选项对不上 */
@@ -162,13 +259,14 @@ export default function ConfigGenerator() {
           <Play size={15} />
           {busy ? '生成中…' : '生成'}
         </Button>
-        <Button onClick={() => setInput(SAMPLE_INPUT)}>示例</Button>
         <ClearButton
           onClick={() => {
             setInput('')
             setFields(null)
             setOutput('')
             setErr('')
+            setNotice('')
+            setUndo(null)
           }}
         />
         <div className="flex-1" />
@@ -229,19 +327,65 @@ export default function ConfigGenerator() {
       </Toolbar>
 
       {err && <Alert>{err}</Alert>}
+      {notice && <Alert kind="ok">{notice}</Alert>}
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <Panel title="配置文本" bodyClassName="p-0">
+        <Panel
+          title="配置文本"
+          actions={
+            <>
+              {canUndo && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  title="恢复成回填前的原文"
+                  onClick={() => {
+                    setInput(undo.before)
+                    setUndo(null)
+                  }}
+                >
+                  <Undo2 size={14} />
+                  撤销
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!input.trim()}
+                title="按示例格式重排，补上和结果里同一组密钥；回填后密钥就写进文本里了"
+                onClick={backfill}
+              >
+                <WandSparkles size={14} />
+                按示例回填
+              </Button>
+              <CopyButton text={input} />
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!input.trim() || saving}
+                title="按示例回填后，按包名存一个新版本到服务器"
+                onClick={() => void save()}
+              >
+                <CloudUpload size={14} />
+                {saving ? '保存中…' : '保存'}
+              </Button>
+            </>
+          }
+          bodyClassName="p-0"
+        >
           <TextArea
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value)
+              setNotice('')
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault()
                 void run()
               }
             }}
-            placeholder={SAMPLE_INPUT}
+            placeholder="粘贴配置文本，⌘ / Ctrl + Enter 生成"
             className="min-h-[380px] rounded-none border-0"
           />
         </Panel>
@@ -303,13 +447,17 @@ export default function ConfigGenerator() {
         </Panel>
       )}
 
+      <div ref={archiveRef} className="scroll-mt-4">
+        <ConfigArchive token={token} onToken={setToken} refreshKey={archiveTick} onLoad={loadFromArchive} />
+      </div>
+
       <DnsPanel />
 
       <p className="text-xs leading-relaxed text-muted">
         注意：这是站内唯一会联网的工具。生成时<b className="text-fg">只有入口域名</b>会发给公共 DNS
-        （阿里 / Cloudflare / Google，按顺序回退）换取 IP，配置正文里的 package_key、sign_key、aes_key
-        等内容<b className="text-fg">不会离开浏览器</b>。不想联网就把 server 选成「不联网」，
-        其余字段照常解析。自动生成的密钥用浏览器本地的安全随机数（Web Crypto）生成，同样不联网；
+        （阿里 / Cloudflare / Google，按顺序回退）换取 IP。配置正文里的 package_key、sign_key、aes_key
+        等内容<b className="text-fg">只在点「保存」时</b>发到本站自己的存档服务（要口令），不会发给第三方。
+        不想联网就把 server 选成「不联网」，其余字段照常解析。自动生成的密钥用浏览器本地的安全随机数（Web Crypto）生成，同样不联网；
         <b className="text-fg">记得把生成的密钥同步给后台</b>，否则 App 和服务端对不上。
       </p>
     </ToolShell>

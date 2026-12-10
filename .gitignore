@@ -23,5 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 
+# 配置存档服务的本地数据（含密钥，不进版本库）
+config-store-data/
+
 # Claude Code 本地配置（dev server 启动配置等，不进版本库）
 .claude/

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build && node scripts/gen-static-routes.mjs && node scripts/check-alpha-utilities.mjs",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "store": "node server/config-store.mjs"
   },
   "dependencies": {
     "crypto-js": "^4.2.0",

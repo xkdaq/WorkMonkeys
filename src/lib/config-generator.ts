@@ -179,6 +179,13 @@ interface UrlItem {
   note: string
 }
 
+/** 说明文字去掉首尾的列表符号和分隔符，回填时才不会写出「-   入口,」这种东西 */
+function cleanNote(s: string) {
+  return s
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,;:|/\-–—*•·]+|[\s,;:|/\-–—*•·]+$/g, '')
+}
+
 /** 一行里可能并排好几个 URL，每个 URL 的说明取到下一个 URL 之前 */
 function extractUrls(text: string): UrlItem[] {
   const ms = [...text.matchAll(URL_RE)]
@@ -187,9 +194,20 @@ function extractUrls(text: string): UrlItem[] {
     const end = start + m[0].length
     const next = ms[i + 1]?.index ?? text.length
     const before = i === 0 ? text.slice(0, start) : ''
-    return { url: m[0], host: normalizeHost(m[0]), note: `${before} ${text.slice(end, next)}`.trim() }
+    return { url: m[0], host: normalizeHost(m[0]), note: cleanNote(`${before} ${text.slice(end, next)}`) }
   })
 }
+
+/** 只用来回填的顶层属性，不参与 key=value 输出 */
+type InfoField = 'appName' | 'site' | 'appDomain' | 'backupDomain'
+
+const INFO_FIELDS: Array<[InfoField, RegExp]> = [
+  // 应用名可能带空格（「Viento Favor」），取到行尾
+  ['appName', /^(?:应用名称?|app\s*名称?)\s*[:=]?\s*(.*)$/i],
+  ['site', /^官网(?:域名)?\s*[:=]?\s*(\S*)/],
+  ['backupDomain', /^(?:app\s*)?备用域名\s*[:=]?\s*(\S*)/i],
+  ['appDomain', /^app\s*域名\s*[:=]?\s*(\S*)/i],
+]
 
 const PKG_VALUE = '([A-Za-z][\\w]*(?:\\.[A-Za-z_][\\w]*)+)'
 const PKG_RE = new RegExp(`(?<![真假甲])(?:包名|package[\\s_-]?name)\\s*[:=]?\\s*${PKG_VALUE}`, 'i')
@@ -201,6 +219,9 @@ const FAKE_PKG_RE = new RegExp(`(?:假包名|马甲包名?|dev[\\s_-]?pcg)\\s*[:
 export interface ParsedConfig {
   pkg: string | null
   fakePkg: string | null
+  info: Partial<Record<InfoField, string>>
+  /** 第一条可识别内容之前的行，通常是「新增 XX 包」这种标题，回填时原样保留在最前面 */
+  prelude: string[]
   backend: KeyBag
   relay: KeyBag
   urls: Record<'prod' | 'test', UrlItem[]>
@@ -229,6 +250,8 @@ export function parseConfig(content: string): ParsedConfig {
   const out: ParsedConfig = {
     pkg: PKG_RE.exec(text)?.[1] ?? REAL_PKG_RE.exec(text)?.[1] ?? null,
     fakePkg: FAKE_PKG_RE.exec(text)?.[1] ?? null,
+    info: {},
+    prelude: [],
     backend: {},
     relay: {},
     urls: { prod: [], test: [] },
@@ -258,21 +281,39 @@ export function parseConfig(content: string): ParsedConfig {
   }
 
   let cur: Section | null = null
+  let seen = false
   for (const line of text.split('\n')) {
     if (!line.trim()) continue
     const indent = indentOf(line)
+    const plain = stripMarker(line)
+    const header = matchHeader(line)
+    const isTop = !header && TOP_KEY_RE.test(plain)
+
+    if (!seen) {
+      if (header || isTop || extractKeys(line).length || extractUrls(line).length) seen = true
+      else {
+        out.prelude.push(line.trim())
+        continue
+      }
+    }
 
     if (line.includes('入口')) out.entryMarked.push(...extractUrls(line))
 
-    const header = matchHeader(line)
     if (header) {
       cur = { id: header.id, implicit: false, indent, bodyIndent: null }
       if (header.rest) consume(cur, header.rest)
       continue
     }
 
-    if (TOP_KEY_RE.test(stripMarker(line))) {
+    if (isTop) {
       cur = null
+      for (const [id, re] of INFO_FIELDS) {
+        const m = re.exec(plain)
+        if (!m) continue
+        const v = m[1].trim()
+        if (v && out.info[id] === undefined) out.info[id] = v
+        break
+      }
       continue
     }
 
@@ -550,21 +591,57 @@ export async function generateConfig(content: string, o: GenerateOptions): Promi
   return { fields, output }
 }
 
-export const SAMPLE_INPUT = `应用名: MyApp
-包名: com.example.myapp
-假包名: com.example.my.app
-官网域名: example.com
-app域名: app.example.com
-app备用域名: backup.example.com
-后台配置:
-  package_key: pk_9f2c1a
-  sign_key: sk_77b0de
-  aes_key: 0123456789abcdef
-  aes_iv: fedcba9876543210
-中转服务器配置:
-  aes_key: abcdef0123456789
-  aes_iv: 9876543210fedcba
-正式环境接口:
-  - https://api.example.com/orderapi/    入口
-  - https://api.example.com/objectquery/    安卓 H5
-  - https://api.example.com/cdntempfiles/    静态资源`
+/* ---------------- 按示例格式回填 ---------------- */
+
+export type FormatOptions = Pick<GenerateOptions, 'autoGenerate' | 'aesKeyLength' | 'keys'>
+
+/** 取到的用原值，缺的按选项自动生成或留空 —— 和 generateConfig 输出的是同一组值 */
+function fillKeys(names: readonly SubKey[], parsed: KeyBag, generated: Record<SubKey, string>, o: FormatOptions) {
+  return names.map((n): [SubKey, string] => [
+    n,
+    parsed[n] ?? (o.autoGenerate ? generatedValue(generated, n, o.aesKeyLength) : ''),
+  ])
+}
+
+/**
+ * 把解析结果按标准格式重新排一遍（顶层属性 → 后台配置 → 中转服务器配置 → 接口，段内缩进两格）：密钥补齐，缺的属性留空占位，方便直接发给后台核对。
+ * 回填后的文本再拿去生成，结果和回填前一致。
+ */
+export function formatConfig(content: string, o: FormatOptions): string {
+  const p = parseConfig(content)
+  const lines: string[] = [...p.prelude]
+  const kv = (label: string, v: string | null | undefined, indent = '') => lines.push(`${indent}${label}: ${v ?? ''}`.trimEnd())
+  const urlLine = (u: UrlItem) => lines.push(`  - ${u.url}${u.note ? `    ${u.note}` : ''}`)
+  const dedupe = (items: UrlItem[]) => items.filter((u, i) => items.findIndex((x) => x.url === u.url) === i)
+
+  kv('应用名', p.info.appName)
+  kv('包名', p.pkg)
+  kv('假包名', p.fakePkg)
+  kv('官网域名', p.info.site)
+  kv('app域名', p.info.appDomain)
+  kv('app备用域名', p.info.backupDomain)
+
+  lines.push('后台配置:')
+  for (const [n, v] of fillKeys(BACKEND_KEYS, p.backend, o.keys.backend, o)) kv(n, v, '  ')
+  lines.push('中转服务器配置:')
+  for (const [n, v] of fillKeys(RELAY_KEYS, p.relay, o.keys.relay, o)) kv(n, v, '  ')
+
+  // 没有接口段落、入口是从别处找到的：放进正式环境接口并标上「入口」，回填后再生成还能找到它
+  let prod = dedupe(p.urls.prod)
+  const test = dedupe(p.urls.test)
+  if (!prod.length && !test.length) {
+    const entry = findEntry(p)
+    if (entry) {
+      const note = entry.note.includes('入口') ? entry.note : cleanNote(`入口 ${entry.note}`)
+      prod = [{ ...entry, note }]
+    }
+  }
+  lines.push('正式环境接口:')
+  prod.forEach(urlLine)
+  if (test.length) {
+    lines.push('测试环境接口:')
+    test.forEach(urlLine)
+  }
+
+  return lines.join('\n')
+}

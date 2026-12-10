@@ -19,4 +19,10 @@ export default defineConfig({
     outDir: 'dist',
     chunkSizeWarningLimit: 900,
   },
+  // 本地开发时把配置存档接口转给 npm run store 起的服务（server/config-store.mjs）
+  server: {
+    proxy: {
+      '/api': 'http://127.0.0.1:8787',
+    },
+  },
 })

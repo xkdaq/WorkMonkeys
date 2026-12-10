@@ -6,7 +6,7 @@
 
 | 分组 | 工具 | 说明 |
 | --- | --- | --- |
-| 工作开发区 | 配置生成器 | 从配置文本提取 key=value（中文冒号、不缩进、URL 并排、只给一部分都能认），后台 / 中转密钥缺失可自动生成（aes_key 16/24/32 位可选），入口域名经公共 DNS 解析成 IP |
+| 工作开发区 | 配置生成器 | 从配置文本提取 key=value（中文冒号、不缩进、URL 并排、只给一部分都能认），后台 / 中转密钥缺失可自动生成（aes_key 16/24/32 位可选），入口域名经公共 DNS 解析成 IP；可按标准格式回填并保存到服务器存档，按任意内容搜索历史配置 |
 | | 行为打点映射 | md5(package_keys + 字段名) 取末尾 N 位加前缀，批量生成字段混淆映射表 |
 | | PushKey 映射 | md5(packageKey + 字段名) 取末尾 N 位、前缀包首字符，配 6 位随机前缀生成推送字段映射表 |
 | 常用工具 | JSON 格式化 / 校验 | 美化、压缩、键名排序、转义/反转义，报错定位到行列 |
@@ -85,6 +85,34 @@ Vercel / Netlify / Cloudflare Pages 直接连仓库即可，构建命令 `npm ru
 1. `vite.config.ts` 里把 `base` 改成 `'/tools/'`
 2. `src/main.tsx` 的 `<BrowserRouter>` 加上 `basename="/tools"`
 
+### 配置存档服务
+
+配置生成器的「保存」和「服务器存档」需要一个小后端：[server/config-store.mjs](server/config-store.mjs)，
+零依赖的 Node 脚本（Node 18+），nginx 把 `/api/` 转给它。没部署它时站点其余功能照常，
+只是保存和存档列表会提示「服务器上还没部署存档服务」。
+
+- **怎么存**：按包名归档，每个包一个 JSON 文件。每次保存追加一个版本（最多留 50 个），内容和上一版一样就不新增；旧版本不会被覆盖。
+- **怎么搜**：包名、应用名和**所有历史版本**的正文都参与搜索，空格隔开多个词表示要同时命中。只在旧版本里命中的会标出是哪个版本。
+- **口令**：存档里有 package_key / sign_key / aes_key，所以所有接口都要口令（环境变量 `CONFIG_STORE_TOKEN`，至少 8 位）。
+  页面上输入一次，记在本机浏览器里。同一 IP 10 分钟内错 20 次会先被拒绝。**站点务必先上 HTTPS**，否则口令和密钥是明文传输。
+
+部署（systemd，详见 [deploy/config-store.service](deploy/config-store.service) 开头的注释）：
+
+1. 把 `server/config-store.mjs` 传到服务器 `/opt/workmonkeys/config-store.mjs`
+2. 建口令文件 `/etc/workmonkeys-config-store.env`（权限 600），写一行 `CONFIG_STORE_TOKEN=你的口令`
+3. 装上 `deploy/config-store.service` 并 `systemctl enable --now config-store`
+4. nginx 加上 [deploy/nginx.conf](deploy/nginx.conf) 里的 `location /api/` 段，`nginx -s reload`
+
+数据在 `/var/lib/workmonkeys-config-store/`，记得备份。
+
+本地开发：
+
+```bash
+CONFIG_STORE_TOKEN=local-dev-token npm run store
+```
+
+再另开一个终端 `npm run dev`，Vite 会把 `/api` 转到 `127.0.0.1:8787`。本地数据写在项目里的 `config-store-data/`（已在 `.gitignore` 里）。
+
 ## 维护字段词表
 
 「行为打点映射」和「PushKey 映射」的字段词表**不在代码里**，而是静态资源文件：
@@ -161,6 +189,7 @@ public/data/push-key-fields.json   →  构建后落到  dist/data/push-key-fiel
 - **默认不发请求。** 工具一律纯前端实现，"数据不出浏览器"要能兑现。目前唯一的例外是
   **配置生成器**：它需要把入口域名发给公共 DNS（阿里 / Cloudflare / Google）换取 IP，
   发出去的只有域名本身，配置正文不参与请求，并且页面上提供了关掉联网解析的开关。
+  另外它的「保存」会把配置正文发到**本站自己的**存档服务（要口令，见上面的「配置存档服务」），不发给任何第三方，不点就不发。
   再加联网能力时按同样标准处理：只发必要的最小信息、在界面上写清楚、可关闭。
 - **主题色走 CSS 变量。** 定义在 [src/index.css](src/index.css)，Tailwind 里用 `bg-surface` / `text-muted` / `border-line` 这类语义类名，不要写死颜色，否则浅色主题会崩。
 - **出错要说人话。** 解析类工具尽量给出「错在第几行第几列」这种可定位的信息，而不是原样抛 `SyntaxError`。

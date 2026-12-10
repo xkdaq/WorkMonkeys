@@ -1,0 +1,32 @@
+# 配置生成器存档服务的 systemd 单元示例
+#
+# 1. 把 server/config-store.mjs 传到 /opt/workmonkeys/config-store.mjs（只要这一个文件，零依赖，Node 18+）
+# 2. 建口令文件：  sudo install -m 600 /dev/null /etc/workmonkeys-config-store.env
+#    写入一行：    CONFIG_STORE_TOKEN=换成你自己的长口令
+# 3. 安装并启动：  sudo cp config-store.service /etc/systemd/system/
+#                  sudo systemctl daemon-reload && sudo systemctl enable --now config-store
+# 4. 看日志：      journalctl -u config-store -f
+#
+# 存档数据在 /var/lib/workmonkeys-config-store/（StateDirectory 自动创建，权限 700），记得纳入备份。
+
+[Unit]
+Description=WorkMonkeys config store
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/env node /opt/workmonkeys/config-store.mjs
+EnvironmentFile=/etc/workmonkeys-config-store.env
+Environment=CONFIG_STORE_DIR=/var/lib/workmonkeys-config-store
+Environment=CONFIG_STORE_PORT=8787
+Environment=CONFIG_STORE_HOST=127.0.0.1
+DynamicUser=yes
+StateDirectory=workmonkeys-config-store
+StateDirectoryMode=0700
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
