@@ -1,7 +1,7 @@
 {
   "_comment": "前端交互映射的固定字段集合。直接编辑本文件、保存后刷新页面即可生效，不需要重新构建前端。",
   "_note": "重新部署 dist 会覆盖本文件，改完请同步回项目 public/data/interaction-fields.json。",
-  "updatedAt": "2026-09-08",
+  "updatedAt": "2026-12-09",
   "fields": [
     "appid",
     "open_url",
@@ -20,6 +20,7 @@
     "loan_type",
     "order_no",
     "tab",
-    "image_path_2"
+    "image_path_2",
+    "system_id"
   ]
 }
