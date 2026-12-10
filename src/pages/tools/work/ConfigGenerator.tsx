@@ -10,7 +10,6 @@ import {
   DownloadButton,
   Input,
   Panel,
-  Segmented,
   TextArea,
   Toolbar,
   cx,
@@ -49,6 +48,48 @@ const STATUS_ICON: Record<FieldStatus, ReactNode> = {
   generated: <Sparkles size={14} className="text-brand" />,
   warn: <TriangleAlert size={14} className="text-warn" />,
   missing: <X size={14} className="text-warn" />,
+}
+
+/** 带标签的紧凑分段选择：标签和选项收在同一个胶囊里，和按钮一样高，一行能排下好几个 */
+function Choice<T extends string>({
+  label,
+  title,
+  value,
+  options,
+  onChange,
+  disabled = false,
+}: {
+  label: ReactNode
+  title?: string
+  value: T
+  options: Array<{ value: T; label: ReactNode }>
+  onChange: (v: T) => void
+  disabled?: boolean
+}) {
+  return (
+    <div
+      title={title}
+      className={cx(
+        'inline-flex h-9 items-stretch rounded-lg border border-line bg-surface-2 p-0.5',
+        disabled && 'pointer-events-none opacity-45',
+      )}
+    >
+      <span className="flex items-center px-2 text-xs text-muted select-none">{label}</span>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={cx(
+            'cursor-pointer rounded-md px-2.5 text-xs font-medium transition-colors',
+            value === o.value ? 'bg-brand text-brand-fg' : 'text-muted hover:text-fg',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 export default function ConfigGenerator() {
@@ -116,8 +157,8 @@ export default function ConfigGenerator() {
       title="配置生成器"
       desc="从配置文本里提取打包需要的 key=value，入口域名会解析成 IP。格式不规范、只给一部分也能认，后台 / 中转密钥缺了可以自动生成。"
     >
-      <Toolbar>
-        <Button variant="primary" onClick={() => void run()} disabled={busy}>
+      <Toolbar className="items-center">
+        <Button variant="primary" onClick={() => void run()} disabled={busy} title="⌘ / Ctrl + Enter">
           <Play size={15} />
           {busy ? '生成中…' : '生成'}
         </Button>
@@ -130,58 +171,60 @@ export default function ConfigGenerator() {
             setErr('')
           }}
         />
-        <label className="flex h-9 cursor-pointer items-center gap-2 text-xs text-muted select-none">
-          <input
-            type="checkbox"
-            checked={resolveServer}
-            onChange={(e) => {
-              setResolveServer(e.target.checked)
-              rerun({ resolveServer: e.target.checked })
-            }}
-          />
-          联网解析 server 的 IP
-        </label>
-      </Toolbar>
-
-      <Toolbar className="items-center gap-x-3">
-        <label className="flex h-9 cursor-pointer items-center gap-2 text-xs text-muted select-none">
-          <input
-            type="checkbox"
-            checked={autoGenerate}
-            onChange={(e) => {
-              setAutoGenerate(e.target.checked)
-              rerun({ autoGenerate: e.target.checked })
-            }}
-          />
-          后台 / 中转密钥缺失时自动生成
-        </label>
-        <div className={cx('flex items-center gap-2 text-xs text-muted', !autoGenerate && 'pointer-events-none opacity-45')}>
-          <span className="font-mono">aes_key</span>
-          <Segmented
-            value={String(aesKeyLength)}
-            onChange={(v) => {
-              const n = Number(v) as AesKeyLength
-              setAesKeyLength(n)
-              saveAesLength(n)
-              rerun({ aesKeyLength: n })
-            }}
-            options={AES_KEY_LENGTHS.map((n) => ({ value: String(n), label: `${n} 位` }))}
-          />
-          <span>其余 16 位</span>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
+        <div className="flex-1" />
+        <Choice
+          label="server"
+          title="入口域名要不要联网解析成 IP。联网时只把域名发给公共 DNS"
+          value={resolveServer ? 'on' : 'off'}
+          onChange={(v) => {
+            const on = v === 'on'
+            setResolveServer(on)
+            rerun({ resolveServer: on })
+          }}
+          options={[
+            { value: 'on', label: '解析 IP' },
+            { value: 'off', label: '不联网' },
+          ]}
+        />
+        <Choice
+          label="缺的密钥"
+          title="后台 / 中转配置没给全时，缺的 key 自动生成还是留空"
+          value={autoGenerate ? 'on' : 'off'}
+          onChange={(v) => {
+            const on = v === 'on'
+            setAutoGenerate(on)
+            rerun({ autoGenerate: on })
+          }}
+          options={[
+            { value: 'on', label: '自动生成' },
+            { value: 'off', label: '留空' },
+          ]}
+        />
+        <Choice
+          label="aes_key"
+          title="自动生成的 aes_key 长度；package_key、sign_key、aes_iv 固定 16 位"
           disabled={!autoGenerate}
-          title="重新抽一组随机密钥"
+          value={String(aesKeyLength)}
+          onChange={(v) => {
+            const n = Number(v) as AesKeyLength
+            setAesKeyLength(n)
+            saveAesLength(n)
+            rerun({ aesKeyLength: n })
+          }}
+          options={AES_KEY_LENGTHS.map((n) => ({ value: String(n), label: `${n} 位` }))}
+        />
+        <Button
+          className="w-9 px-0"
+          disabled={!autoGenerate}
+          title="换一组密钥（不点的话重复生成都用同一组）"
+          aria-label="换一组密钥"
           onClick={() => {
             const k = makeKeys()
             setKeys(k)
             rerun({ keys: k })
           }}
         >
-          <RefreshCw size={14} />
-          换一组
+          <RefreshCw size={15} />
         </Button>
       </Toolbar>
 
@@ -192,6 +235,12 @@ export default function ConfigGenerator() {
           <TextArea
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault()
+                void run()
+              }
+            }}
             placeholder={SAMPLE_INPUT}
             className="min-h-[380px] rounded-none border-0"
           />
@@ -210,7 +259,7 @@ export default function ConfigGenerator() {
           {fields ? (
             <TextArea readOnly value={output} className="min-h-[380px] rounded-none border-0" />
           ) : (
-            <div className="py-32 text-center text-sm text-muted">粘贴配置文本后点「生成」</div>
+            <div className="py-32 text-center text-sm text-muted">粘贴配置文本后点「生成」，或按 ⌘ / Ctrl + Enter</div>
           )}
         </Panel>
       </div>
@@ -259,7 +308,7 @@ export default function ConfigGenerator() {
       <p className="text-xs leading-relaxed text-muted">
         注意：这是站内唯一会联网的工具。生成时<b className="text-fg">只有入口域名</b>会发给公共 DNS
         （阿里 / Cloudflare / Google，按顺序回退）换取 IP，配置正文里的 package_key、sign_key、aes_key
-        等内容<b className="text-fg">不会离开浏览器</b>。不想联网就取消勾选「联网解析 server 的 IP」，
+        等内容<b className="text-fg">不会离开浏览器</b>。不想联网就把 server 选成「不联网」，
         其余字段照常解析。自动生成的密钥用浏览器本地的安全随机数（Web Crypto）生成，同样不联网；
         <b className="text-fg">记得把生成的密钥同步给后台</b>，否则 App 和服务端对不上。
       </p>
