@@ -2,7 +2,7 @@
 
 平时开发要用的小工具集合，纯前端静态站，**所有计算都在浏览器本地完成**，输入内容不上传任何服务器 —— 贴密钥、贴生产环境的 JSON 都不用犹豫。
 
-## 已有工具（8 个）
+## 已有工具（9 个）
 
 | 分组 | 工具 | 说明 |
 | --- | --- | --- |
@@ -13,6 +13,7 @@
 | | Base64 编解码 | UTF-8 文本 / 文件 Data URL，支持 URL-safe，识别图片自动预览 |
 | | AES / DES 加解密 | AES/DES/3DES/Rabbit/RC4，模式、填充、密钥与 IV 编码全可选 |
 | | App 图标生成 | 传 1024×1024 源图，导出 iOS / Android / macOS / watchOS / Web 全套尺寸并打包 zip |
+| | 图片压缩 | 批量压缩 PNG / JPG / WebP，PNG 量化成 256 色调色板（和 TinyPNG 同类做法），可拖整个 res 目录，打包 zip 时保留目录结构，支持左右对比原图 |
 | | 颜色转换 | HEX/RGB/HSL 互转、透明度滑块（%↔Alpha 十六进制）+ Android / Compose / iOS 写法 + 对比度检测 |
 
 早期版本还带过 JSON↔YAML、JSONPath、JWT、哈希、HMAC、RSA、时间戳、Cron、正则、Diff、二维码、UUID 等

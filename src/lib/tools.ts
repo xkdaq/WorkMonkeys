@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import type { ComponentType } from 'react'
-import { BellRing, Binary, Braces, FileCog, Hash, Images, KeyRound, Lock, Palette, Shuffle, Waypoints } from 'lucide-react'
+import { BellRing, Binary, Braces, FileCog, Hash, ImageDown, Images, KeyRound, Lock, Palette, Shuffle, Waypoints } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type GroupId = 'work' | 'common'
@@ -99,6 +99,15 @@ export const TOOLS: Tool[] = [
     keywords: ['icon', 'appicon', 'logo', 'resize', 'favicon', 'mipmap', '图标', '切图', '尺寸', '生成'],
     icon: Images,
     component: lazy(() => import('../pages/tools/misc/AppIconTool')),
+  },
+  {
+    id: 'image-compress',
+    name: '图片压缩',
+    group: 'common',
+    desc: '批量压缩 PNG / JPG / WebP，效果接近 TinyPNG；本机完成不上传，没有张数限制，可拖整个 res 目录。',
+    keywords: ['image', 'compress', 'png', 'jpg', 'jpeg', 'webp', 'tinypng', 'pngquant', 'optimize', 'res', '图片', '压缩', '瘦身', '切图', '体积'],
+    icon: ImageDown,
+    component: lazy(() => import('../pages/tools/misc/ImageCompressTool')),
   },
   {
     id: 'random-string',
