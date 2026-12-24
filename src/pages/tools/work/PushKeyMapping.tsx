@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import CryptoJS from 'crypto-js'
-import { Check, Copy, List, Play, RefreshCw, Shuffle } from 'lucide-react'
+import { Check, Copy, List, Play, RefreshCw } from 'lucide-react'
 import ToolShell from '../../../components/ToolShell'
 import {
   Alert,
@@ -16,23 +16,18 @@ import {
 } from '../../../components/ui'
 import { PUSH_FIELDS_FILE, loadPushKeyFields } from '../../../lib/push-key-fields'
 
-const LETTERS = 'abcdefghijklmnopqrstuvwxyz'
-const RANDOM_LEN = 6
+/** md5 固定取末尾 10 位 */
+const TAIL_LEN = 10
 
 interface Params {
-  length: number
   packageKey: string
   fields: string[]
 }
 
 interface Entry {
-  /** 词表里的原字段名 */
+  /** 词表里的原字段名，同时也是结果 JSON 的 key */
   word: string
-  /** 6 位随机小写字母前缀 */
-  random: string
-  /** 最终 key：random_word */
-  key: string
-  /** 最终值：packageKey 首字符 + md5 末 length 位 */
+  /** 最终值：packageKey 首字符 + md5 末 10 位 */
   value: string
 }
 
@@ -42,30 +37,18 @@ interface Result {
   params: Params
 }
 
-/** 一批互不重复的随机前缀，免得两个字段顶着同样的前缀看着像出错了 */
-function randomPrefixes(n: number): string[] {
-  const used = new Set<string>()
-  while (used.size < n) {
-    const buf = new Uint32Array(RANDOM_LEN)
-    crypto.getRandomValues(buf)
-    used.add([...buf].map((b) => LETTERS[b % LETTERS.length]).join(''))
-  }
-  return [...used]
-}
-
 function build(p: Params): Result {
-  const prefixes = randomPrefixes(p.fields.length)
   // packageKey 为空时 Groovy 那边会直接抛异常，这里上层已经拦住了
   const head = p.packageKey.slice(0, 1)
 
-  const entries: Entry[] = p.fields.map((word, i) => {
+  const entries: Entry[] = p.fields.map((word) => {
     const md5 = CryptoJS.MD5(p.packageKey + word).toString()
     // 对齐 Groovy 的 substring(Math.max(0, len - length))
-    const tail = md5.slice(Math.max(0, md5.length - p.length))
-    return { word, random: prefixes[i], key: `${prefixes[i]}_${word}`, value: head + tail }
+    const tail = md5.slice(Math.max(0, md5.length - TAIL_LEN))
+    return { word, value: head + tail }
   })
 
-  // 截得太短时不同字段会算出同一个值，推送参数会直接串掉
+  // 不同字段算出同一个值时推送参数会直接串掉（词表里有重复字段时就会这样）
   const byValue = new Map<string, string[]>()
   for (const e of entries) {
     const list = byValue.get(e.value)
@@ -93,7 +76,6 @@ function MiniCopy({ text, title }: { text: string; title: string }) {
 }
 
 export default function PushKeyMapping() {
-  const [length, setLength] = useState(10)
   const [packageKey, setPackageKey] = useState('')
   const [result, setResult] = useState<Result | null>(null)
   const [listOpen, setListOpen] = useState(false)
@@ -124,13 +106,12 @@ export default function PushKeyMapping() {
   }, [reload])
 
   const ready = !loading && !loadErr && fields.length > 0 && packageKey !== ''
-  const params: Params = { length, packageKey, fields }
+  const params: Params = { packageKey, fields }
 
   // 结果生成后又改了参数时提醒一下，避免把旧结果当成新的
   const stale =
     result !== null &&
-    (result.params.length !== length ||
-      result.params.packageKey !== packageKey ||
+    (result.params.packageKey !== packageKey ||
       result.params.fields !== fields)
 
   const generate = () => {
@@ -139,37 +120,24 @@ export default function PushKeyMapping() {
 
   const output = useMemo(() => {
     if (!result) return ''
-    return JSON.stringify(Object.fromEntries(result.entries.map((e) => [e.key, e.value])), null, 2)
+    return JSON.stringify(Object.fromEntries(result.entries.map((e) => [e.word, e.value])), null, 2)
   }, [result])
 
   return (
     <ToolShell
       title="PushKey 映射"
-      desc="按 md5(packageKey + 字段名) 取末尾 N 位、前面拼上 packageKey 首字符，再给每个字段配一个 6 位随机前缀，生成推送字段映射表。"
+      desc={`按 md5(packageKey + 字段名) 取末尾 ${TAIL_LEN} 位、前面拼上 packageKey 首字符，生成推送字段映射表。`}
     >
       <Panel title="参数">
-        <div className="grid gap-3 md:grid-cols-[160px_1fr]">
-          <Field label="length · 取末尾位数">
-            <Input
-              type="number"
-              min={1}
-              max={32}
-              value={length}
-              onChange={(e) => setLength(Math.min(32, Math.max(1, Number(e.target.value) || 1)))}
-              onKeyDown={(e) => e.key === 'Enter' && generate()}
-              className="font-mono"
-            />
-          </Field>
-          <Field label="packageKey · 参与哈希的包标识（首字符也会拼到结果前面）">
-            <Input
-              value={packageKey}
-              onChange={(e) => setPackageKey(e.target.value.trim())}
-              onKeyDown={(e) => e.key === 'Enter' && generate()}
-              placeholder="必填，留空无法生成"
-              className="font-mono"
-            />
-          </Field>
-        </div>
+        <Field label="packageKey · 参与哈希的包标识（首字符也会拼到结果前面）">
+          <Input
+            value={packageKey}
+            onChange={(e) => setPackageKey(e.target.value.trim())}
+            onKeyDown={(e) => e.key === 'Enter' && generate()}
+            placeholder="必填，留空无法生成"
+            className="font-mono"
+          />
+        </Field>
 
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <Button size="md" onClick={() => setListOpen(true)} disabled={loading || !!loadErr}>
@@ -182,7 +150,7 @@ export default function PushKeyMapping() {
           {updatedAt && <span className="text-xs text-muted">更新于 {updatedAt}</span>}
           <div className="flex-1" />
           <span className="text-xs text-muted">
-            映射值 = 首字符 + md5 末 {length} 位，共 {length + 1} 位
+            映射值 = 首字符 + md5 末 {TAIL_LEN} 位，共 {TAIL_LEN + 1} 位
           </span>
           <Button variant="primary" size="md" onClick={generate} disabled={!ready}>
             <Play size={15} />
@@ -204,7 +172,7 @@ export default function PushKeyMapping() {
 
       {result && result.collisions.length > 0 && (
         <Alert>
-          {`检测到 ${result.collisions.length} 组映射值冲突，不同字段会写到同一个值，请把 length 调大：\n` +
+          {`检测到 ${result.collisions.length} 组映射值冲突，不同字段会写到同一个值，请检查词表里是否有重复字段：\n` +
             result.collisions.map(([v, ws]) => `  ${v} ← ${ws.join(', ')}`).join('\n')}
         </Alert>
       )}
@@ -213,12 +181,6 @@ export default function PushKeyMapping() {
         title={result ? `结果 JSON · ${result.entries.length} 个字段` : '结果 JSON'}
         actions={
           <>
-            {result && (
-              <Button size="sm" variant="ghost" onClick={() => setResult(build(result.params))} title="只换随机前缀，参数不变">
-                <Shuffle size={14} />
-                换一批随机前缀
-              </Button>
-            )}
             <CopyButton text={output} />
             <DownloadButton filename="push-key-mapping.json" text={output} />
           </>
@@ -246,7 +208,6 @@ export default function PushKeyMapping() {
                 <tr>
                   <th className="w-8 px-3 py-2 text-right font-medium">#</th>
                   <th className="px-3 py-2 font-medium">原字段</th>
-                  <th className="px-3 py-2 font-medium">映射 Key</th>
                   <th className="px-3 py-2 font-medium">映射值</th>
                   <th className="w-16 px-3 py-2 font-medium">整行</th>
                 </tr>
@@ -255,13 +216,10 @@ export default function PushKeyMapping() {
                 {result.entries.map((e, i) => (
                   <tr key={e.word} className="border-t border-line align-middle">
                     <td className="px-3 py-1.5 text-right tabular-nums text-muted">{i + 1}</td>
-                    <td className="px-3 py-1.5 font-mono whitespace-nowrap">{e.word}</td>
                     <td className="px-3 py-1.5">
                       <div className="flex items-center gap-1">
-                        <code className="min-w-0 font-mono break-all">
-                          <span className="text-brand">{e.random}</span>_{e.word}
-                        </code>
-                        <MiniCopy text={e.key} title={`复制 ${e.key}`} />
+                        <code className="min-w-0 font-mono whitespace-nowrap">{e.word}</code>
+                        <MiniCopy text={e.word} title={`复制 ${e.word}`} />
                       </div>
                     </td>
                     <td className="px-3 py-1.5">
@@ -271,7 +229,7 @@ export default function PushKeyMapping() {
                       </div>
                     </td>
                     <td className="px-3 py-1.5">
-                      <MiniCopy text={`"${e.key}": "${e.value}"`} title="复制这一行的 JSON 键值对" />
+                      <MiniCopy text={`"${e.word}": "${e.value}"`} title="复制这一行的 JSON 键值对" />
                     </td>
                   </tr>
                 ))}
@@ -280,11 +238,6 @@ export default function PushKeyMapping() {
           </div>
         </Panel>
       )}
-
-      <p className="text-xs leading-relaxed text-muted">
-        随机前缀每次点「生成」都会重新抽，同一份参数两次生成的 Key 不一样（值不变）。定稿后请以这份结果为准，
-        别再重新生成。
-      </p>
 
       <Modal
         open={listOpen}
