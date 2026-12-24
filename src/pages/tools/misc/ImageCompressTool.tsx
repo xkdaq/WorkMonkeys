@@ -17,6 +17,12 @@ import { formatSize, pickFromDrop, pickFromInput, runBatch, skipByName, zipImage
 import type { Picked } from '../../../lib/image-batch'
 import type { JobResult } from '../../../lib/image-compress.worker'
 
+interface Options {
+  preset: PresetId
+  force: boolean
+  keepIcons: boolean
+}
+
 interface Item extends Picked {
   id: number
   url: string
@@ -133,15 +139,21 @@ function Compare({ item, blob }: { item: Item; blob: Blob }) {
 
 export default function ImageCompressTool() {
   const [items, setItems] = useState<Item[]>([])
-  const [preset, setPreset] = useState<PresetId>('normal')
-  const [force, setForce] = useState(false)
-  const [keepIcons, setKeepIcons] = useState(true)
+  const [opts, setOpts] = useState<Options>({ preset: 'normal', force: false, keepIcons: true })
   const [picked, setPicked] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const [err, setErr] = useState('')
   const nextId = useRef(1)
   const cancels = useRef(new Set<() => void>())
   const urls = useRef(new Set<string>())
+  // 读文件夹、压缩都是异步的，回调触发时那次渲染的 items / opts 可能早就过期了，
+  // 所以改动一律从这里读最新值，再同步到 state 去显示
+  const live = useRef({ items, opts })
+
+  function commit(next: Item[]) {
+    live.current.items = next
+    setItems(next)
+  }
 
   function makeUrl(blob: Blob) {
     const url = URL.createObjectURL(blob)
@@ -169,20 +181,21 @@ export default function ImageCompressTool() {
   }, [])
 
   /** 先按文件名筛掉不该压的，剩下的交给 Worker */
-  function process(list: Item[], opts: { preset: PresetId; force: boolean; keepIcons: boolean }): Item[] {
+  function process(list: Item[]): Item[] {
+    const { preset, force, keepIcons } = live.current.opts
     const next = list.map((it) => {
-      const note = skipByName(it.path, opts.keepIcons)
+      const note = skipByName(it.path, keepIcons)
       if (it.outUrl) dropUrl(it.outUrl)
       return { ...it, outUrl: '', result: note ? ({ type: 'skip', note } as const) : null }
     })
     const jobs = next
       .filter((it) => !it.result)
-      .map((it) => ({ id: it.id, file: it.file, preset: opts.preset, force: opts.force }))
+      .map((it) => ({ id: it.id, file: it.file, preset, force }))
     if (jobs.length > 0) {
       cancels.current.add(
         runBatch(jobs, ({ id, ...result }) => {
           const outUrl = result.type === 'done' ? makeUrl(result.blob) : ''
-          setItems((prev) => prev.map((it) => (it.id === id ? { ...it, outUrl, result } : it)))
+          commit(live.current.items.map((it) => (it.id === id ? { ...it, outUrl, result } : it)))
         }),
       )
     }
@@ -195,7 +208,7 @@ export default function ImageCompressTool() {
       setErr('没有找到 PNG / JPG / WebP 图片')
       return
     }
-    const taken = new Set(items.map((it) => it.path))
+    const taken = new Set(live.current.items.map((it) => it.path))
     const fresh = files.map(({ path, file }) => {
       // 分两次选了同名文件时改个名，免得打包时互相覆盖
       let name = path
@@ -203,24 +216,22 @@ export default function ImageCompressTool() {
       taken.add(name)
       return { id: nextId.current++, path: name, file, url: makeUrl(file), outUrl: '', result: null }
     })
-    const started = process(fresh, { preset, force, keepIcons })
-    setItems((prev) => [...prev, ...started])
+    commit([...live.current.items, ...process(fresh)])
   }
 
   /** 改了选项就全部重来 */
-  function restart(change: Partial<{ preset: PresetId; force: boolean; keepIcons: boolean }>) {
-    const opts = { preset, force, keepIcons, ...change }
-    setPreset(opts.preset)
-    setForce(opts.force)
-    setKeepIcons(opts.keepIcons)
+  function restart(change: Partial<Options>) {
+    const next = { ...live.current.opts, ...change }
+    live.current.opts = next
+    setOpts(next)
     stop()
-    setItems(process(items, opts))
+    commit(process(live.current.items))
   }
 
   function clear() {
     stop()
     for (const u of urls.current) dropUrl(u)
-    setItems([])
+    commit([])
     setPicked(null)
     setErr('')
   }
@@ -230,14 +241,14 @@ export default function ImageCompressTool() {
     let from = 0
     let to = 0
     let warn = 0
-    const done: Array<{ path: string; blob: Blob }> = []
+    let done = 0
     for (const it of items) {
       if (!it.result) waiting++
       if (it.result?.type !== 'done') continue
       from += it.file.size
       to += it.result.blob.size
       if (it.result.error > ERROR_WARN) warn++
-      done.push({ path: it.path, blob: it.result.blob })
+      done++
     }
     return { waiting, from, to, warn, done }
   }, [items])
@@ -251,13 +262,15 @@ export default function ImageCompressTool() {
   }, [items, picked, sum.waiting])
 
   async function download() {
-    if (sum.done.length === 1) {
-      const { path, blob } = sum.done[0]
+    // 没压的（跳过、压不小、失败）放原图，不然拿解压出来的文件夹去替换会丢图
+    const files = items.map(({ path, file, result }) => ({ path, blob: result?.type === 'done' ? result.blob : file }))
+    if (files.length === 1) {
+      const { path, blob } = files[0]
       downloadBlob(path.split('/').pop() ?? path, blob)
       return
     }
     try {
-      downloadBlob('images-compressed.zip', await zipImages(sum.done))
+      downloadBlob('images-compressed.zip', await zipImages(files))
     } catch (e) {
       setErr(`打包失败：${e instanceof Error ? e.message : String(e)}`)
     }
@@ -305,14 +318,18 @@ export default function ImageCompressTool() {
           {/* 不用 Field：它是 label，点到文字会触发里面第一个按钮，这里会导致全部重压 */}
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-muted">画质</span>
-            <Segmented value={preset} onChange={(v) => v !== preset && restart({ preset: v })} options={PRESET_OPTIONS} />
+            <Segmented
+              value={opts.preset}
+              onChange={(v) => v !== opts.preset && restart({ preset: v })}
+              options={PRESET_OPTIONS}
+            />
           </div>
           <label className="flex h-9 cursor-pointer items-center gap-2 text-xs text-muted select-none">
-            <input type="checkbox" checked={!force} onChange={(e) => restart({ force: !e.target.checked })} />
+            <input type="checkbox" checked={!opts.force} onChange={(e) => restart({ force: !e.target.checked })} />
             跳过已经压过的
           </label>
           <label className="flex h-9 cursor-pointer items-center gap-2 text-xs text-muted select-none">
-            <input type="checkbox" checked={keepIcons} onChange={(e) => restart({ keepIcons: e.target.checked })} />
+            <input type="checkbox" checked={opts.keepIcons} onChange={(e) => restart({ keepIcons: e.target.checked })} />
             跳过应用图标 ic_launcher
           </label>
           <label className="ml-auto inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3.5 text-sm font-medium select-none hover:border-brand/60">
@@ -341,10 +358,13 @@ export default function ImageCompressTool() {
               <span className="text-muted tabular-nums">
                 处理中 {items.length - sum.waiting}/{items.length}
               </span>
-            ) : sum.done.length > 0 ? (
+            ) : sum.done > 0 ? (
               <span className="tabular-nums">
-                {sum.done.length} 张，{formatSize(sum.from)} → <b>{formatSize(sum.to)}</b>
+                {sum.done} 张，{formatSize(sum.from)} → <b>{formatSize(sum.to)}</b>
                 <span className="text-ok">，省了 {percent(sum.from, sum.to)}</span>
+                {items.length > sum.done && (
+                  <span className="text-muted">；另外 {items.length - sum.done} 张没压，zip 里放原图</span>
+                )}
               </span>
             ) : (
               <span className="text-muted">没有需要压缩的图</span>
@@ -352,9 +372,9 @@ export default function ImageCompressTool() {
           </div>
           <div className="flex gap-2">
             <ClearButton onClick={clear} />
-            <Button variant="primary" onClick={() => void download()} disabled={sum.done.length === 0 || sum.waiting > 0}>
+            <Button variant="primary" onClick={() => void download()} disabled={sum.done === 0 || sum.waiting > 0}>
               <Download size={15} />
-              {sum.done.length > 1 ? '下载 zip' : '下载'}
+              {items.length > 1 ? '下载 zip' : '下载'}
             </Button>
           </div>
         </Toolbar>
@@ -430,6 +450,8 @@ export default function ImageCompressTool() {
       <p className="text-xs leading-relaxed text-muted">
         PNG 会转成最多 256 色的调色板 PNG，尺寸、格式和透明度不变；JPG / WebP 用浏览器自带的编码器重新压。
         压完不比原图小的会保留原图。.9 图和动图不处理。
+        <br />
+        zip 里是选中的全部图片，不含 xml 等其他文件。覆盖回项目时请合并文件夹，不要整个替换。
       </p>
     </ToolShell>
   )

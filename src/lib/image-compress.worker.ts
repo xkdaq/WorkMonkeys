@@ -20,6 +20,17 @@ export type JobResult =
 
 export type JobReply = { id: number } & JobResult
 
+/**
+ * 尺寸超过画布上限时浏览器不报错，画什么都是空白，压出来就是一张全透明的图。
+ * 上限各浏览器不同，所以不写死数字：在最远的角上画一个点，读不回来就是画不下。
+ */
+function canDraw(ctx: OffscreenCanvasRenderingContext2D, w: number, h: number): boolean {
+  ctx.fillRect(w - 1, h - 1, 1, 1)
+  const ok = ctx.getImageData(w - 1, h - 1, 1, 1).data[3] === 255
+  ctx.clearRect(w - 1, h - 1, 1, 1)
+  return ok
+}
+
 async function compress({ file, preset, force }: JobRequest): Promise<JobResult> {
   const data = new Uint8Array(await file.arrayBuffer())
   const probe = probeImage(data)
@@ -34,7 +45,10 @@ async function compress({ file, preset, force }: JobRequest): Promise<JobResult>
   const { width: w, height: h } = bitmap
   const canvas = new OffscreenCanvas(w, h)
   const ctx = canvas.getContext('2d', { willReadFrequently: probe.kind === 'png' })
-  if (!ctx) return { type: 'fail', note: `图片太大（${w}×${h}），浏览器画不下` }
+  if (!ctx || !canDraw(ctx, w, h)) {
+    bitmap.close()
+    return { type: 'fail', note: `图片太大（${w}×${h}），浏览器画不下` }
+  }
   ctx.drawImage(bitmap, 0, 0)
   bitmap.close()
 
